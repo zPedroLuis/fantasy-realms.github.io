@@ -329,6 +329,19 @@ span.cursed-item {
   font-weight: bold;
 }
 
+#advisor-controls, #advisor {
+  padding: 0.4rem;
+  background-color: #e9e3c6;
+}
+
+#advisor button {
+  margin: 0.15rem;
+}
+
+#advisor-result {
+  margin-top: 0.5rem;
+}
+
 #settings {
   font-weight: normal;
   color: var(--army-color);

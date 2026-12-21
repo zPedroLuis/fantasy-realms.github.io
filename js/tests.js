@@ -62,7 +62,119 @@ $(document).ready(function () {
   assertScoreByCode('FR55P,CH21,FR15+', 35, 'Bonus of Phoenix (Promo) prevents bonus of World Tree');
   assertScoreByCode('FR55P,FR20,FR15,CH22,FR53,FR26,FR27+CH22:FR55,FR53:FR55P', 109, 'Copy of a Phoenix (Promo) only counts as a Beast');
   assertScoreByCode('FR55P,FR10,FR20,FR15,FR36,FR38,FR26,CH05+', 132, 'Phoenix (Promo) retains suits when blanked');
+  deck.disableCursedHoardSuits();
+  cursedHoardSuits = false;
+  assertAdvisor();
 });
+
+function assertAdvisor() {
+  const cards = ['FR21', 'FR24', 'FR25', 'FR31', 'FR32', 'FR43', 'FR46'];
+  const exchange = advisorRecommend({ hand: cards, items: [], table: ['FR23'], candidates: ['FR23'], drawn: false });
+  assertAdvisorCase(exchange.baseline.score === 265 && exchange.best.incoming === 'FR23' &&
+    exchange.best.outgoing === 'FR25' && exchange.best.score === 273, 'Best table exchange');
+
+  const draw = advisorRecommend({ hand: cards, items: [], table: [], candidates: ['FR50'], drawn: true });
+  assertAdvisorCase(draw.best.outgoing === 'FR50' && draw.best.score === 265, 'Discard a bad draw');
+
+  const magic = advisorBestScore(['FR03', 'FR17', 'FR31', 'FR32', 'FR43', 'FR46', 'FR49'], [], []);
+  assertAdvisorCase(magic.score === 233 && magic.actions.FR49[0] === 'FR03' &&
+    magic.actions.FR49[1] === 'wizard', 'Optimize special actions');
+
+  const bookHand = ['FR49', 'FR34', 'FR12', 'FR05', 'FR10', 'FR15', 'FR45'];
+  const emptyTable = advisorRecommend({ hand: bookHand, items: [], table: [], candidates: [], drawn: false });
+  assertAdvisorCase(emptyTable.best === null && emptyTable.baseline.score === 75 &&
+    emptyTable.baseline.actions.FR49 && emptyTable.baseline.actions.FR49.join(':') === 'FR34:land',
+    'Optimize the book with an empty table');
+  const bookExchange = advisorRecommend({
+    hand: bookHand, items: [], table: ['FR01', 'FR21'], candidates: ['FR01', 'FR21'], drawn: false
+  });
+  assertAdvisorCase(bookExchange.baseline.actions.FR49 &&
+    bookExchange.baseline.actions.FR49.join(':') === 'FR34:land' && bookExchange.best &&
+    bookExchange.best.incoming === 'FR21' && bookExchange.best.outgoing === 'FR15' &&
+    bookExchange.best.score === 131 && bookExchange.best.actions.FR49 &&
+    bookExchange.best.actions.FR49.join(':') === 'FR12:army',
+    'Optimize the book independently for the current hand and the best exchange');
+
+  const necromancerHand = ['FR28', 'FR21', 'FR24', 'FR31', 'FR32', 'FR43', 'FR46'];
+  const necromancerExchange = advisorRecommend({
+    hand: necromancerHand, items: [], table: ['FR23', 'FR40'], candidates: ['FR23', 'FR40'], drawn: false
+  });
+  assertAdvisorCase(necromancerExchange.baseline.score === 221 && necromancerExchange.baseline.recovery &&
+    necromancerExchange.baseline.recovery.card === 'FR23' && necromancerExchange.baseline.recovery.score === 276 &&
+    necromancerExchange.best && necromancerExchange.best.recovery &&
+    necromancerExchange.best.incoming === 'FR23' && necromancerExchange.best.outgoing === 'FR24' &&
+    necromancerExchange.best.score === 225 && necromancerExchange.best.recovery.card === 'FR24' &&
+    necromancerExchange.best.recovery.score === 276 &&
+    advisorBetterOutcome(necromancerExchange.best, necromancerExchange.baseline),
+    'Break projected-score ties by immediate score and consider the discarded card for recovery');
+
+  const discardNecromancer = advisorRecommend({
+    hand: ['FR28', 'FR19', 'FR45', 'FR02', 'FR48', 'FR26', 'FR33'],
+    items: [], table: ['FR34', 'FR13', 'FR18'], candidates: ['FR34', 'FR13', 'FR18'], drawn: false
+  });
+  assertAdvisorCase(discardNecromancer.baseline.recovery && discardNecromancer.baseline.recovery.score === 59 &&
+    discardNecromancer.best && discardNecromancer.best.incoming === 'FR13' &&
+    discardNecromancer.best.outgoing === 'FR28' && discardNecromancer.best.score === 113 &&
+    !discardNecromancer.best.recovery, 'Discard the Necromancer when the projected score is better without it');
+
+  const takeNecromancer = advisorRecommend({
+    hand: ['FR14', 'FR43', 'FR39', 'FR08', 'FR32', 'FR40', 'FR35'],
+    items: [], table: ['FR28', 'FR16', 'FR02'], candidates: ['FR28', 'FR16', 'FR02'], drawn: false
+  });
+  assertAdvisorCase(takeNecromancer.best && takeNecromancer.best.incoming === 'FR28' &&
+    takeNecromancer.best.outgoing === 'FR32' && takeNecromancer.best.recovery &&
+    takeNecromancer.best.recovery.card === 'FR32' && takeNecromancer.best.recovery.score === 123,
+    'Evaluate taking the Necromancer and later recovering the discarded card');
+
+  const badRecovery = advisorBestOutcome(necromancerHand, [], ['FR37']);
+  const fullHand = advisorBestOutcome(necromancerHand.concat(['FR23']), [], ['FR40']);
+  assertAdvisorCase(!badRecovery.recovery && badRecovery.score === 221 && !fullHand.recovery,
+    'Skip harmful recoveries and do not add a second extra card');
+
+  const futureBook = advisorBestOutcome(['FR28', 'FR01', 'FR02', 'FR03', 'FR04', 'FR05', 'FR49'], [], ['FR21', 'FR31']);
+  assertAdvisorCase(futureBook.actions.FR49 && futureBook.actions.FR49[0] === 'FR05' &&
+    futureBook.recovery && futureBook.recovery.card === 'FR21' &&
+    futureBook.recovery.actions.FR49 && futureBook.recovery.actions.FR49[0] === 'FR21',
+    'Keep current and projected special actions separate');
+  const futureExchange = advisorRecommend({
+    hand: ['FR28', 'FR01', 'FR02', 'FR03', 'FR04', 'FR05', 'FR49'],
+    items: [], table: ['FR21', 'FR31'], candidates: ['FR21', 'FR31'], drawn: false
+  });
+  assertAdvisorCase(futureExchange.best && futureExchange.baseline.recovery && futureExchange.best.recovery &&
+    futureExchange.best.score < futureExchange.baseline.score &&
+    futureExchange.best.recovery.score > futureExchange.baseline.recovery.score,
+    'Prefer the best projected score even if the immediate score decreases');
+  const futureTarget = advisorRecommend({
+    hand: ['FR28', 'FR49', 'FR34', 'FR12', 'FR05', 'FR10', 'FR15'],
+    items: [], table: ['FR21', 'FR33'], candidates: ['FR21', 'FR33'], drawn: false
+  });
+  assertAdvisorCase(futureTarget.best && futureTarget.best.actions.FR49 &&
+    futureTarget.best.actions.FR49.join(':') === 'FR28:land' && futureTarget.best.recovery &&
+    futureTarget.best.recovery.card === 'FR33' && futureTarget.best.recovery.actions.FR49 &&
+    futureTarget.best.recovery.actions.FR49.join(':') === 'FR33:land',
+    'Do not apply a special action targeting a card that is only in the projection');
+
+  deck.enableCursedHoardSuits();
+  cursedHoardSuits = true;
+  const undead = advisorBestScore(['CH12', 'FR21'], [], ['FR24', 'FR01']);
+  assertAdvisorCase(undead.score === 24, 'Score cards on the table');
+  const undeadDraw = advisorRecommend({ hand: ['CH12', 'FR21'], items: [], table: [], candidates: ['FR24'], drawn: true });
+  assertAdvisorCase(undeadDraw.best.outgoing === 'FR21' && undeadDraw.best.score === 27,
+    'Count the discarded card when scoring the resulting hand');
+  const undeadRecovery = advisorBestOutcome(['CH20', 'CH12', 'FR21', 'FR22', 'FR23', 'FR24', 'FR31', 'FR32'], [], ['CH11']);
+  assertAdvisorCase(undeadRecovery.score === 250 && undeadRecovery.recovery &&
+    undeadRecovery.recovery.card === 'CH11' && undeadRecovery.recovery.score === 256,
+    'Recover an undead card and remove it from the discard when scoring');
+  const invalid = advisorHand(['FR01', 'FR02', 'FR04', 'FR05', 'FR07', 'FR10', 'FR11', 'FR12', 'CH20'], []);
+  assertAdvisorCase(!advisorValidHand(invalid), 'Reject an extra Necromancer card without a valid target');
+  deck.disableCursedHoardSuits();
+  cursedHoardSuits = false;
+}
+
+function assertAdvisorCase(passed, message) {
+  $('#tests').append($('<li>').addClass('list-group-item ' + (passed ? 'list-group-item-success' : 'list-group-item-danger'))
+    .text((passed ? 'TEST SUCCESS: ' : 'TEST FAILED: ') + message));
+}
 
 function assertScoreByName(cardNames, expectedScore, message) {
   hand.clear();

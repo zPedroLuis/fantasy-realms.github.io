@@ -95,6 +95,11 @@ function updateLabels(lang) {
   $('#selected-language').html(languages[lang]);
   $('#language .dropdown-item').removeClass('active');
   $('#lang-' + lang).addClass('active');
+  $('#advisor-open').text(jQuery.i18n.prop('advisor.open'));
+  $('#advisor-analyze').text(jQuery.i18n.prop('advisor.analyze'));
+  $('#advisor-draw').text(jQuery.i18n.prop('advisor.draw'));
+  $('#advisor-edit').text(jQuery.i18n.prop('advisor.edit'));
+  $('#advisor-close').text(jQuery.i18n.prop('advisor.close'));
 }
 
 function configureSelectedExpansions() {
@@ -189,6 +194,7 @@ function setPlayerCount(count) {
 }
 
 function reset() {
+  closeAdvisor();
   clear.play();
   discard.clear();
   hand.clear();
@@ -203,6 +209,10 @@ function reset() {
 }
 
 function addToView(id) {
+  if (advisorMode) {
+    advisorSelectCard(id);
+    return;
+  }
   if (inputDiscardArea) {
     if (discard.addCard(deck.getCardById(id))) {
       click.play();
@@ -451,4 +461,248 @@ function showCards(suits) {
     allowProtoMethodsByDefault: true
   });
   $('#cards').html(html);
+}
+
+var advisorMode = false;
+var advisorDrawing = false;
+var advisorTable = [];
+var advisorWorker = null;
+var advisorResult = null;
+
+function stopAdvisorWorker() {
+  if (advisorWorker) {
+    advisorWorker.terminate();
+    advisorWorker = null;
+  }
+}
+
+function openAdvisor() {
+  if (hand.size() < 7 + (cursedHoardSuits ? 1 : 0)) {
+    alert(jQuery.i18n.prop('advisor.complete-hand'));
+    return;
+  }
+  if (actionId !== NONE) {
+    cancelCardAction(actionId);
+  }
+  inputDiscardArea = false;
+  advisorMode = true;
+  advisorDrawing = false;
+  advisorTable = discard.cards().map(function (card) { return card.id; });
+  advisorResult = null;
+  $('#advisor-open, #hand, #discard, #settings').hide();
+  $('#advisor').show();
+  showCards(deck.suits().filter(function (suit) { return suit !== 'cursed-item'; }));
+  renderAdvisor();
+}
+
+function closeAdvisor() {
+  stopAdvisorWorker();
+  advisorMode = false;
+  advisorDrawing = false;
+  advisorResult = null;
+  $('#advisor-result').empty();
+  $('#advisor').hide();
+  $('#advisor-open, #hand').show();
+  $('#discard').hide();
+  if (typeof deck !== 'undefined') {
+    showCards();
+  }
+}
+
+function renderAdvisor() {
+  $('#advisor-instructions').text(jQuery.i18n.prop(advisorDrawing ? 'advisor.choose-drawn' : 'advisor.choose-table'));
+  const table = $('#advisor-table').empty();
+  table.append($('<strong>').text(jQuery.i18n.prop('advisor.table') + ' (' + advisorTable.length + '): '));
+  if (advisorTable.length === 0) {
+    table.append($('<span>').text(jQuery.i18n.prop('advisor.empty')));
+  }
+  for (const id of advisorTable) {
+    const button = $('<button type="button" class="btn btn-sm btn-outline-secondary">')
+      .text(jQuery.i18n.prop(id + '.name') + ' ×')
+      .attr('aria-label', jQuery.i18n.prop('advisor.remove') + ' ' + jQuery.i18n.prop(id + '.name'));
+    button.on('click', function () {
+      stopAdvisorWorker();
+      advisorTable = advisorTable.filter(function (cardId) { return cardId !== id; });
+      syncAdvisorTable();
+      advisorResult = null;
+      $('#advisor-result').empty();
+      renderAdvisor();
+    });
+    table.append(button);
+  }
+  $('#advisor-analyze').prop('disabled', advisorDrawing);
+  $('#advisor-draw').prop('disabled', advisorDrawing);
+  $('#advisor-edit').toggle(advisorDrawing);
+}
+
+function syncAdvisorTable() {
+  discard = advisorDiscard(advisorTable);
+  updateHandView();
+}
+
+function advisorSelectCard(id) {
+  const card = deck.getCardById(id);
+  if (!card || card.cursedItem || hand.containsId(id, true)) {
+    $('#advisor-result').text(jQuery.i18n.prop('advisor.invalid-card'));
+    return;
+  }
+  if (advisorDrawing) {
+    if (advisorTable.includes(id)) {
+      $('#advisor-result').text(jQuery.i18n.prop('advisor.invalid-draw'));
+      return;
+    }
+    runAdvisor([id], true);
+  } else if (!advisorTable.includes(id)) {
+    stopAdvisorWorker();
+    advisorTable.push(id);
+    syncAdvisorTable();
+    advisorResult = null;
+    $('#advisor-result').empty();
+    renderAdvisor();
+  }
+}
+
+function analyzeTable() {
+  runAdvisor(advisorTable.slice(), false);
+}
+
+function selectDrawnCard() {
+  stopAdvisorWorker();
+  advisorDrawing = true;
+  advisorResult = null;
+  $('#advisor-result').empty();
+  renderAdvisor();
+}
+
+function selectTableCards() {
+  stopAdvisorWorker();
+  advisorDrawing = false;
+  advisorResult = null;
+  $('#advisor-result').empty();
+  renderAdvisor();
+}
+
+function runAdvisor(candidates, drawn) {
+  stopAdvisorWorker();
+  advisorResult = null;
+  $('#advisor-result').text(jQuery.i18n.prop('advisor.calculating'));
+  if (typeof Worker === 'undefined') {
+    $('#advisor-result').text(jQuery.i18n.prop('advisor.error'));
+    return;
+  }
+  advisorWorker = new Worker('js/advisor-worker.js');
+  advisorWorker.onmessage = function (event) {
+    stopAdvisorWorker();
+    showAdvisorResult(event.data, drawn);
+  };
+  advisorWorker.onerror = function () {
+    stopAdvisorWorker();
+    $('#advisor-result').text(jQuery.i18n.prop('advisor.error'));
+  };
+  advisorWorker.postMessage({
+    hand: hand.cards().map(function (card) { return card.id; }),
+    items: hand.faceDownCursedItems().map(function (card) { return card.id; }),
+    table: advisorTable.slice(),
+    candidates: candidates,
+    drawn: drawn,
+    cursedHoardSuits: cursedHoardSuits,
+    cursedHoardItems: cursedHoardItems,
+    playerCount: playerCount
+  });
+}
+
+function showAdvisorResult(result, drawn) {
+  const output = $('#advisor-result').empty();
+  output.append($('<p>').text(jQuery.i18n.prop('advisor.current') + ': ' + hand.score(discard) +
+    ' | ' + jQuery.i18n.prop('advisor.optimized') + ': ' + result.baseline.score));
+  renderAdvisorActions(output, result.baseline.actions, 'advisor.current-actions',
+    hand.containsId(BOOK_OF_CHANGES, true));
+  renderAdvisorProjection(output, result.baseline, 'advisor.current-projection',
+    hand.containsId(BOOK_OF_CHANGES, true));
+  if (!result.best || (!drawn && !advisorBetterOutcome(result.best, result.baseline))) {
+    output.append($('<p>').text(jQuery.i18n.prop('advisor.risk-draw')));
+    return;
+  }
+  advisorResult = result.best;
+  const best = result.best;
+  const incomingName = jQuery.i18n.prop(best.incoming + '.name');
+  const outgoingName = jQuery.i18n.prop(best.outgoing + '.name');
+  if (best.incoming === best.outgoing) {
+    output.append($('<p>').text(jQuery.i18n.prop('advisor.discard-drawn') + ': ' + outgoingName));
+  } else {
+    output.append($('<p>').text(jQuery.i18n.prop(drawn ? 'advisor.keep' : 'advisor.take') + ': ' + incomingName +
+      ' | ' + jQuery.i18n.prop('advisor.discard') + ': ' + outgoingName));
+  }
+  const difference = best.score - result.baseline.score;
+  output.append($('<p>').text(jQuery.i18n.prop('advisor.score') + ': ' + best.score +
+    ' (' + (difference > 0 ? '+' : '') + difference + ')'));
+  const hasBook = best.outgoing !== BOOK_OF_CHANGES &&
+    (best.incoming === BOOK_OF_CHANGES || hand.containsId(BOOK_OF_CHANGES, true));
+  renderAdvisorActions(output, best.actions, 'advisor.result-actions', hasBook);
+  if (result.baseline.recovery || best.recovery) {
+    renderAdvisorProjection(output, best, 'advisor.result-projection', hasBook,
+      advisorOutcomeScore(result.baseline));
+  }
+  output.append($('<button type="button" class="btn btn-sm btn-success">')
+    .text(jQuery.i18n.prop('advisor.apply')).on('click', applyAdvisorResult));
+}
+
+function renderAdvisorProjection(output, result, heading, hasBook, comparison) {
+  if (!result.recovery && comparison === undefined) {
+    return;
+  }
+  const score = advisorOutcomeScore(result);
+  let description = jQuery.i18n.prop(heading) + ': ' + score;
+  if (comparison !== undefined) {
+    const difference = score - comparison;
+    description += ' (' + (difference > 0 ? '+' : '') + difference + ')';
+  }
+  output.append($('<p>').text(description));
+  if (result.recovery) {
+    output.append($('<p>').text(jQuery.i18n.prop('advisor.recover') + ': ' +
+      jQuery.i18n.prop(result.recovery.card + '.name') + '. ' + jQuery.i18n.prop('advisor.recovery-warning')));
+    renderAdvisorActions(output, result.recovery.actions, 'advisor.projection-actions', hasBook);
+  }
+}
+
+function renderAdvisorActions(output, actions, heading, hasBook) {
+  if (Object.keys(actions).length || hasBook) {
+    output.append($('<strong>').text(jQuery.i18n.prop(heading) + ':'));
+    const list = $('<ul>');
+    for (const id of Object.keys(actions)) {
+      const action = actions[id];
+      const description = id === BOOK_OF_CHANGES
+        ? jQuery.i18n.prop(id + '.name') + ': ' + jQuery.i18n.prop('advisor.transform') + ' ' +
+          jQuery.i18n.prop(action[0] + '.name') + ' ' + jQuery.i18n.prop('advisor.into') + ' ' +
+          jQuery.i18n.prop('suit.' + action[1])
+        : jQuery.i18n.prop(id + '.name') + ' → ' + jQuery.i18n.prop(action[0] + '.name');
+      list.append($('<li>').text(description));
+    }
+    if (hasBook && !actions[BOOK_OF_CHANGES]) {
+      list.append($('<li>').text(jQuery.i18n.prop('advisor.book-not-needed')));
+    }
+    output.append(list);
+  }
+}
+
+function applyAdvisorResult() {
+  if (!advisorResult) {
+    return;
+  }
+  const best = advisorResult;
+  const cards = hand.cards().map(function (card) { return card.id; })
+    .filter(function (id) { return id !== best.outgoing; });
+  if (best.incoming !== best.outgoing) {
+    cards.push(best.incoming);
+  }
+  const items = hand.faceDownCursedItems().map(function (card) { return card.id; });
+  hand = advisorHand(cards, items);
+  for (const id of Object.keys(best.actions)) {
+    hand.getCardById(id).actionData = best.actions[id].slice();
+  }
+  advisorTable = advisorTable.filter(function (id) { return id !== best.incoming; });
+  advisorTable.push(best.outgoing);
+  discard = advisorDiscard(advisorTable);
+  closeAdvisor();
+  updateHandView();
 }
