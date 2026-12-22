@@ -32,7 +32,7 @@ function advisorDiscard(cardIds) {
   return result;
 }
 
-function advisorBestScore(cardIds, itemIds, discardIds) {
+function advisorBestScore(cardIds, itemIds, discardIds, visitScore) {
   const candidate = advisorHand(cardIds, itemIds);
   const table = advisorDiscard(discardIds);
   const actionCards = ACTION_ORDER.filter(function (id) {
@@ -88,6 +88,9 @@ function advisorBestScore(cardIds, itemIds, discardIds) {
       candidate.getCardById(id).actionData = actions[id];
     }
     const score = candidate.score(table);
+    if (visitScore !== undefined) {
+      visitScore(score, candidate);
+    }
     if (best === null || score > best.score) {
       const bestActions = {};
       for (const id of actionCards) {

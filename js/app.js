@@ -53,6 +53,9 @@ $(document).ready(function () {
       $('#sound_state').change(function () {
         toggleSound();
       });
+      $('#advisor-v2').change(function () {
+        updateAdvisorVersion();
+      });
       updateLabels(lang);
     }
   });
@@ -100,6 +103,14 @@ function updateLabels(lang) {
   $('#advisor-draw').text(jQuery.i18n.prop('advisor.draw'));
   $('#advisor-edit').text(jQuery.i18n.prop('advisor.edit'));
   $('#advisor-close').text(jQuery.i18n.prop('advisor.close'));
+  $('#advisor-v2-label').text(jQuery.i18n.prop('advisor.v2'));
+  $('#advisor-v2-intro').text(jQuery.i18n.prop('advisor.v2-intro'));
+  $('#advisor-v2-unsupported').text(jQuery.i18n.prop('advisor.v2-unsupported'));
+  $('#advisor-v2-select-table').text(jQuery.i18n.prop('advisor.v2-select-table'));
+  $('#advisor-v2-select-opponents').text(jQuery.i18n.prop('advisor.v2-select-opponents'));
+  if (advisorMode && $('#advisor-v2').prop('checked')) {
+    renderAdvisorV2();
+  }
 }
 
 function configureSelectedExpansions() {
@@ -195,6 +206,7 @@ function setPlayerCount(count) {
 
 function reset() {
   closeAdvisor();
+  advisorOpponents = [];
   clear.play();
   discard.clear();
   hand.clear();
@@ -468,6 +480,8 @@ var advisorDrawing = false;
 var advisorTable = [];
 var advisorWorker = null;
 var advisorResult = null;
+var advisorOpponents = [];
+var advisorV2Area = 'table';
 
 function stopAdvisorWorker() {
   if (advisorWorker) {
@@ -488,11 +502,31 @@ function openAdvisor() {
   advisorMode = true;
   advisorDrawing = false;
   advisorTable = discard.cards().map(function (card) { return card.id; });
+  advisorOpponents = advisorOpponents.filter(function (id) {
+    return !hand.containsId(id, true) && !advisorTable.includes(id);
+  });
   advisorResult = null;
   $('#advisor-open, #hand, #discard, #settings').hide();
   $('#advisor').show();
   showCards(deck.suits().filter(function (suit) { return suit !== 'cursed-item'; }));
   renderAdvisor();
+  updateAdvisorVersion();
+}
+
+function updateAdvisorVersion() {
+  const enabled = $('#advisor-v2').prop('checked');
+  stopAdvisorWorker();
+  advisorResult = null;
+  $('#advisor-result').empty();
+  advisorDrawing = false;
+  $('#advisor-v1').toggle(!enabled);
+  $('#advisor-v2-panel').toggle(enabled);
+  $('#cards').toggle(!enabled || (!cursedHoardItems && !cursedHoardSuits));
+  if (enabled) {
+    renderAdvisorV2();
+  } else {
+    renderAdvisor();
+  }
 }
 
 function closeAdvisor() {
@@ -502,6 +536,7 @@ function closeAdvisor() {
   advisorResult = null;
   $('#advisor-result').empty();
   $('#advisor').hide();
+  $('#cards').show();
   $('#advisor-open, #hand').show();
   $('#discard').hide();
   if (typeof deck !== 'undefined') {
@@ -541,6 +576,10 @@ function syncAdvisorTable() {
 }
 
 function advisorSelectCard(id) {
+  if ($('#advisor-v2').prop('checked')) {
+    advisorV2SelectCard(id);
+    return;
+  }
   const card = deck.getCardById(id);
   if (!card || card.cursedItem || hand.containsId(id, true)) {
     $('#advisor-result').text(jQuery.i18n.prop('advisor.invalid-card'));
@@ -555,11 +594,186 @@ function advisorSelectCard(id) {
   } else if (!advisorTable.includes(id)) {
     stopAdvisorWorker();
     advisorTable.push(id);
+    advisorOpponents = advisorOpponents.filter(function (cardId) { return cardId !== id; });
     syncAdvisorTable();
     advisorResult = null;
     $('#advisor-result').empty();
     renderAdvisor();
   }
+}
+
+function selectAdvisorV2Area(area) {
+  advisorV2Area = area;
+  $('#advisor-v2-error').empty();
+  renderAdvisorV2();
+}
+
+function advisorV2SelectCard(id) {
+  const card = deck.getCardById(id);
+  const selected = advisorV2Area === 'table' ? advisorTable : advisorOpponents;
+  const other = advisorV2Area === 'table' ? advisorOpponents : advisorTable;
+  const error = $('#advisor-v2-error').empty();
+  if (!card || card.cursedItem || hand.containsId(id, true) || other.includes(id)) {
+    error.text(jQuery.i18n.prop('advisor.v2-invalid'));
+    return;
+  }
+  if (selected.includes(id)) {
+    return;
+  }
+  if (advisorV2Area === 'table' && advisorTable.length >= 10) {
+    error.text(jQuery.i18n.prop('advisor.v2-table-limit'));
+    return;
+  }
+  selected.push(id);
+  if (advisorV2Area === 'table') {
+    syncAdvisorTable();
+  }
+  renderAdvisorV2();
+}
+
+function renderAdvisorV2Cards(container, heading, cards, remove) {
+  const output = $(container).empty();
+  output.append($('<strong>').text(jQuery.i18n.prop(heading) + ' (' + cards.length + '): '));
+  if (!cards.length) {
+    output.append($('<span>').text(jQuery.i18n.prop('advisor.empty')));
+  }
+  for (const id of cards) {
+    output.append($('<button type="button" class="btn btn-sm btn-outline-secondary">')
+      .text(jQuery.i18n.prop(id + '.name') + ' ×')
+      .attr('aria-label', jQuery.i18n.prop('advisor.remove') + ' ' + jQuery.i18n.prop(id + '.name'))
+      .on('click', function () {
+        remove(id);
+        $('#advisor-v2-error').empty();
+        renderAdvisorV2();
+      }));
+  }
+}
+
+function renderAdvisorV2Objective(output, objective, heading, objectives, input) {
+  const section = $('<div class="advisor-v2-objective">');
+  section.append($('<strong>').text(jQuery.i18n.prop(heading) + ': ' + objective.score + ' ' +
+    jQuery.i18n.prop('advisor.v2-points')));
+  for (const group of [
+    ['advisor.v2-in-hand', objective.held],
+    ['advisor.v2-on-table', objective.table],
+    ['advisor.v2-with-opponents', objective.opponents],
+    ['advisor.v2-unknown', objective.unknown]
+  ]) {
+    const names = group[1].map(id => jQuery.i18n.prop(id + '.name')).join(', ');
+    section.append($('<div>').text(jQuery.i18n.prop(group[0]) + ': ' +
+      (names || jQuery.i18n.prop('advisor.empty'))));
+  }
+  if (objective.recovery) {
+    section.append($('<div>').text(jQuery.i18n.prop('advisor.v2-necromancer')));
+  }
+  const actions = {};
+  const actionString = objective.code.split('+')[1];
+  if (actionString) {
+    for (const action of actionString.split(',')) {
+      const parts = action.split(':');
+      actions[parts[0]] = parts.slice(1);
+    }
+  }
+  renderAdvisorActions(section, actions, 'advisor.v2-actions', false);
+  const recommendation = advisorV2Recommend(objective, objectives, input);
+  if (recommendation) {
+    section.append($('<div>').text(jQuery.i18n.prop('advisor.take') + ': ' +
+      jQuery.i18n.prop(recommendation.incoming + '.name') + ' | ' +
+      jQuery.i18n.prop('advisor.discard') + ': ' + jQuery.i18n.prop(recommendation.outgoing + '.name')));
+    section.append($('<div>').text(jQuery.i18n.prop('advisor.v2-exchange-score') + ': ' + recommendation.score));
+    section.append($('<button type="button" class="btn btn-sm btn-success">')
+      .text(jQuery.i18n.prop('advisor.apply'))
+      .on('click', function () { applyAdvisorV2Recommendation(recommendation); }));
+  } else if (input.table.length < 10 && input.hand.length === 7) {
+    section.append($('<div>').text(jQuery.i18n.prop('advisor.v2-no-exchange')));
+  }
+  output.append(section);
+}
+
+function advisorV2ExchangeHand(incoming, outgoing) {
+  const cards = hand.cards().filter(card => card.id !== outgoing);
+  const nextHand = advisorHand(cards.map(card => card.id).concat(incoming),
+    hand.faceDownCursedItems().map(card => card.id));
+  for (const card of cards) {
+    if (card.actionData !== undefined) {
+      nextHand.getCardById(card.id).actionData = card.actionData.slice();
+    }
+  }
+  return nextHand;
+}
+
+function applyAdvisorV2Recommendation(recommendation) {
+  if (advisorTable.length >= 10 || hand.size() !== 7 ||
+      !advisorTable.includes(recommendation.incoming) ||
+      !hand.containsId(recommendation.outgoing, true) ||
+      hand.containsId(recommendation.incoming, true)) {
+    $('#advisor-v2-error').text(jQuery.i18n.prop('advisor.v2-stale'));
+    return;
+  }
+  hand = advisorV2ExchangeHand(recommendation.incoming, recommendation.outgoing);
+  advisorTable = advisorTable.filter(id => id !== recommendation.incoming);
+  advisorTable.push(recommendation.outgoing);
+  syncAdvisorTable();
+  closeAdvisor();
+  updateHandView();
+}
+
+function renderAdvisorV2() {
+  const unsupported = cursedHoardItems || cursedHoardSuits;
+  $('#advisor-v2-unsupported').toggle(unsupported);
+  $('#advisor-v2-content').toggle(!unsupported);
+  if (unsupported) {
+    return;
+  }
+  $('#advisor-v2-instructions').text(jQuery.i18n.prop(advisorV2Area === 'table'
+    ? 'advisor.v2-choose-table' : 'advisor.v2-choose-opponents'));
+  $('#advisor-v2-select-table').toggleClass('btn-primary', advisorV2Area === 'table')
+    .toggleClass('btn-outline-primary', advisorV2Area !== 'table');
+  $('#advisor-v2-select-opponents').toggleClass('btn-primary', advisorV2Area === 'opponents')
+    .toggleClass('btn-outline-primary', advisorV2Area !== 'opponents');
+  renderAdvisorV2Cards('#advisor-v2-table', 'advisor.table', advisorTable, function (id) {
+    advisorTable = advisorTable.filter(cardId => cardId !== id);
+    syncAdvisorTable();
+  });
+  renderAdvisorV2Cards('#advisor-v2-opponents', 'advisor.v2-opponents', advisorOpponents, function (id) {
+    advisorOpponents = advisorOpponents.filter(cardId => cardId !== id);
+  });
+  const output = $('#advisor-v2-results').empty();
+  if (advisorTable.length >= 10) {
+    output.append($('<p class="alert alert-warning">').text(jQuery.i18n.prop('advisor.v2-game-over')));
+  }
+  const scores = new Map();
+  const input = {
+    hand: hand.cards().map(card => card.id),
+    table: advisorTable,
+    opponents: advisorOpponents,
+    scoreExchange: function (incoming, outgoing) {
+      const key = incoming + ',' + outgoing;
+      if (!scores.has(key)) {
+        const table = advisorTable.filter(id => id !== incoming).concat(outgoing);
+        scores.set(key, advisorV2ExchangeHand(incoming, outgoing).score(advisorDiscard(table)));
+      }
+      return scores.get(key);
+    }
+  };
+  if (input.hand.length !== 7) {
+    output.append($('<p class="alert alert-warning">').text(jQuery.i18n.prop('advisor.v2-hand-limit')));
+  }
+  const groups = advisorV2Rank(advisorV2Catalog, input);
+  const objectives = groups.flatMap(group => group.alternative
+    ? [group.primary, group.alternative] : [group.primary]);
+  if (!groups.length) {
+    output.append($('<p>').text(jQuery.i18n.prop('advisor.v2-no-objectives')));
+  }
+  groups.forEach(function (group, index) {
+    const container = $('<div class="advisor-v2-group">');
+    container.append($('<h5>').text(jQuery.i18n.prop('advisor.v2-objective') + ' ' + (index + 1)));
+    renderAdvisorV2Objective(container, group.primary, 'advisor.v2-target', objectives, input);
+    if (group.alternative) {
+      renderAdvisorV2Objective(container, group.alternative, 'advisor.v2-alternative', objectives, input);
+    }
+    output.append(container);
+  });
 }
 
 function analyzeTable() {
