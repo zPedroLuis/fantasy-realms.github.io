@@ -586,23 +586,50 @@ function renderAdvisorV2Objective(output, objective, heading, objectives, input)
   const section = $('<div class="advisor-v2-objective">');
   section.append($('<strong>').text(jQuery.i18n.prop(heading) + ': ' + objective.score + ' ' +
     jQuery.i18n.prop('advisor.v2-points')));
-  for (const group of [
-    ['advisor.v2-in-hand', objective.held, 'held'],
-    ['advisor.v2-items', hand.faceDownCursedItems().map(card => card.id), 'held-items'],
-    ['advisor.v2-drawn', advisorDrawing && objective.unknown.includes(advisorDrawnCard)
+  const cards = $('<div class="advisor-v2-goal-cards">');
+  cards.append($('<strong>').text(jQuery.i18n.prop('advisor.v2-goal-cards')));
+  const held = $('<div class="advisor-v2-cards">')
+    .append($('<span class="advisor-v2-card-label">').text(jQuery.i18n.prop('advisor.v2-in-hand') +
+      ' (' + objective.held.length + '/' + objective.cards.length + '): '));
+  if (!objective.held.length) held.append($('<span>').text(jQuery.i18n.prop('advisor.empty')));
+  for (const id of objective.held) {
+    held.append($('<span class="advisor-v2-card advisor-v2-card-held">')
+      .text(jQuery.i18n.prop(id + '.name')));
+  }
+  cards.append(held);
+  const missing = $('<div class="advisor-v2-missing">');
+  missing.append($('<strong>').text(jQuery.i18n.prop('advisor.v2-missing') +
+    ' (' + (objective.cards.length - objective.held.length) + '):'));
+  const missingGroups = [
+    ['advisor.v2-drawn-pending', advisorDrawing && objective.unknown.includes(advisorDrawnCard)
       ? [advisorDrawnCard] : [], 'drawn'],
     ['advisor.v2-on-table', objective.table, 'table'],
     ['advisor.v2-with-opponents', objective.opponents, 'opponents'],
     ['advisor.v2-unknown', objective.unknown.filter(id => !advisorDrawing || id !== advisorDrawnCard), 'unknown']
-  ]) {
-    if (['drawn', 'held-items'].includes(group[2]) && !group[1].length) continue;
+  ];
+  if (objective.cards.length === objective.held.length) {
+    missing.append($('<span>').text(' ' + jQuery.i18n.prop('advisor.empty')));
+  }
+  for (const group of missingGroups) {
+    if (!group[1].length) continue;
     const row = $('<div class="advisor-v2-cards">')
       .append($('<span class="advisor-v2-card-label">').text(jQuery.i18n.prop(group[0]) + ': '));
-    if (!group[1].length) row.append($('<span>').text(jQuery.i18n.prop('advisor.empty')));
     for (const id of group[1]) {
       row.append($('<span class="advisor-v2-card">')
-        .addClass('advisor-v2-card-' + (group[2] === 'held-items' ? 'held' : group[2]))
+        .addClass('advisor-v2-card-' + group[2])
         .text(jQuery.i18n.prop(id + '.name')));
+    }
+    missing.append(row);
+  }
+  cards.append(missing);
+  section.append(cards);
+  const items = hand.faceDownCursedItems();
+  if (items.length) {
+    const row = $('<div class="advisor-v2-cards">')
+      .append($('<span class="advisor-v2-card-label">').text(jQuery.i18n.prop('advisor.v2-items') + ': '));
+    for (const item of items) {
+      row.append($('<span class="advisor-v2-card advisor-v2-card-held">')
+        .text(jQuery.i18n.prop(item.id + '.name')));
     }
     section.append(row);
   }

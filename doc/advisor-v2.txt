@@ -3,7 +3,10 @@ Recomendação por objetivos
 
 A recomendação mostra até três caminhos de um catálogo parcial e uma
 alternativa semelhante para cada caminho. Para cada um, pode sugerir uma
-troca com a mesa. Se nenhum objetivo exibido avançar com uma troca,
+troca com a mesa. As cartas de cada caminho são separadas entre as que já
+estão na mão e as que ainda faltam, indicando sua localização conhecida.
+Itens amaldiçoados atuais aparecem separadamente dessas cartas.
+Se nenhum objetivo exibido avançar com uma troca,
 sugere considerar o monte; isso não compara o valor esperado das opções.
 Depois de registrar a carta comprada, sugere um descarte, que pode ser
 a própria carta comprada. Não calcula probabilidades.

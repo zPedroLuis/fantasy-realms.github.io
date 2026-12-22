@@ -34,6 +34,58 @@ test('classifies card locations without double counting and favors table availab
   assert.deepEqual(groups[0].primary.opponents, []);
 });
 
+test('displays each objective card as held or missing, including a pending draw', () => {
+  function element() {
+    return {
+      children: [], value: '',
+      append(child) { this.children.push(child); return this; },
+      text(value) { this.value = value; return this; },
+      addClass() { return this; },
+      ready() {}
+    };
+  }
+  const context = vm.createContext({
+    document: {},
+    Handlebars: { registerHelper() {} },
+    $: element,
+    jQuery: { i18n: { prop: key => key } },
+    Audio: function () {},
+    NONE: 'none'
+  });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8'), context);
+  context.hand = { faceDownCursedItems: () => [{ id: 'item' }] };
+  context.renderAdvisorActions = () => {};
+  context.advisorV2Recommend = () => null;
+  context.advisorDrawing = true;
+  context.advisorDrawnCard = 'drawn';
+  const output = element();
+  const objective = {
+    score: 300, code: 'held,table,opponent,drawn,unknown+',
+    cards: ['held', 'table', 'opponent', 'drawn', 'unknown'],
+    held: ['held'], table: ['table'], opponents: ['opponent'], unknown: ['drawn', 'unknown']
+  };
+  context.renderAdvisorV2Objective(output, objective, 'heading', [], { table: [], playableHand: true });
+  const section = output.children[0];
+  const cards = section.children[1];
+  assert.equal(cards.children[1].children[0].value, 'advisor.v2-in-hand (1/5): ');
+  assert.equal(cards.children[1].children[1].value, 'held.name');
+  const missing = cards.children[2];
+  assert.equal(missing.children[0].value, 'advisor.v2-missing (4):');
+  assert.deepEqual(missing.children.slice(1).map(row => row.children.map(child => child.value)), [
+    ['advisor.v2-drawn-pending: ', 'drawn.name'],
+    ['advisor.v2-on-table: ', 'table.name'],
+    ['advisor.v2-with-opponents: ', 'opponent.name'],
+    ['advisor.v2-unknown: ', 'unknown.name']
+  ]);
+  assert.equal(section.children[2].children[1].value, 'item.name');
+
+  const complete = element();
+  context.renderAdvisorV2Objective(complete, {
+    ...objective, cards: ['held'], held: ['held'], table: [], opponents: [], unknown: []
+  }, 'heading', [], { table: [], playableHand: true });
+  assert.equal(complete.children[0].children[1].children[2].children[1].value, ' advisor.empty');
+});
+
 test('favors closer objectives as the end of the game approaches', () => {
   const close = [250, 'a,b,c,d,e,f,g+', null];
   const distant = [380, 'a,b,c,e,f,g,h+', null];

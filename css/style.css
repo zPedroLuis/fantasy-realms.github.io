@@ -364,6 +364,21 @@ span.cursed-item {
   padding-top: 0.65rem;
 }
 
+.advisor-v2-goal-cards {
+  margin: 0.45rem 0;
+  padding: 0.5rem;
+  border-left: 3px solid #8a7958;
+  background: #fffdf6;
+}
+
+.advisor-v2-missing {
+  margin-top: 0.3rem;
+}
+
+.advisor-v2-missing .advisor-v2-cards {
+  margin-left: 0.75rem;
+}
+
 .advisor-v2-cards {
   margin: 0.25rem 0;
 }
