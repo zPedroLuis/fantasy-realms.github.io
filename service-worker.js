@@ -1,5 +1,5 @@
 var APP_PREFIX = 'fantasy-realms-';
-var VERSION = '1.0.55';
+var VERSION = '1.0.56';
 var CACHE_NAME = APP_PREFIX + VERSION;
 var URLS = [
   '/',
@@ -20,6 +20,7 @@ var URLS = [
   'js/hand.js',
   'js/advisor.js',
   'js/advisor-v2-catalog.js',
+  'js/advisor-expansion-catalog.js',
   'js/advisor-v2.js',
   'js/advisor-worker.js',
   'js/bootstrap.bundle.min.js',

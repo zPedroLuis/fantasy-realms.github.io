@@ -14,13 +14,14 @@ function advisorV2Rank(catalog, input) {
       score: entry[0],
       code: entry[1],
       recovery: entry[2],
+      endgameExtra: Boolean(entry[3]),
       cards: cards,
       held: held,
       table: table,
       opponents: opponents,
       unknown: unknown,
       rank: held.length * 20 + table.length * 12 - opponents.length * (22 + latePenalty) -
-        unknown.length * (8 + latePenalty) + (entry[0] - 250) / 4 - (entry[2] ? 20 : 0)
+        unknown.length * (8 + latePenalty) + (entry[0] - 250) / 4 - (entry[2] || entry[3] ? 20 : 0)
     };
   });
   objectives.sort(function (a, b) {
@@ -53,7 +54,7 @@ function advisorV2Rank(catalog, input) {
 }
 
 function advisorV2Recommend(objective, objectives, input) {
-  if (input.table.length >= 10 || input.hand.length !== 7) {
+  if (input.table.length >= 10 || !input.playableHand) {
     return null;
   }
   const target = new Set(objective.cards);
@@ -63,6 +64,7 @@ function advisorV2Recommend(objective, objectives, input) {
   const exchanges = [];
   for (const incoming of input.table.filter(id => target.has(id) && !input.hand.includes(id))) {
     for (const outgoing of input.hand.filter(id => !target.has(id))) {
+      if (!input.canExchange(incoming, outgoing)) continue;
       exchanges.push({
         incoming: incoming,
         outgoing: outgoing,
@@ -82,6 +84,23 @@ function advisorV2Recommend(objective, objectives, input) {
     score: exchanges[0].score };
 }
 
+function advisorV2RecommendDraw(incoming, objectives, input) {
+  if (input.table.length >= 10 || !input.playableHand) return null;
+  const support = id => objectives.filter(objective => objective.cards.includes(id)).length;
+  const choices = input.hand.concat(incoming)
+    .filter(outgoing => input.canExchange(incoming, outgoing))
+    .map(outgoing => ({
+      incoming: incoming,
+      outgoing: outgoing,
+      support: support(outgoing),
+      score: input.scoreExchange(incoming, outgoing)
+    }));
+  choices.sort((a, b) => a.support - b.support || b.score - a.score ||
+    (a.outgoing === incoming ? -1 : b.outgoing === incoming ? 1 :
+      a.outgoing.localeCompare(b.outgoing)));
+  return choices.length ? choices[0] : null;
+}
+
 if (typeof module !== 'undefined') {
-  module.exports = { advisorV2Rank, advisorV2Recommend };
+  module.exports = { advisorV2Rank, advisorV2Recommend, advisorV2RecommendDraw };
 }

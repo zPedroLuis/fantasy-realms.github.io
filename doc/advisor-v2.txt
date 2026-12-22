@@ -1,10 +1,12 @@
-Objetivos experimentais da V2
-============================
+Recomendação por objetivos
+=========================
 
-A V2 mostra até três caminhos de um catálogo parcial do jogo base e uma
+A recomendação mostra até três caminhos de um catálogo parcial e uma
 alternativa semelhante para cada caminho. Para cada um, pode sugerir uma
-troca com a mesa; não compara essa troca com comprar do monte nem calcula
-probabilidades.
+troca com a mesa. Se nenhum objetivo exibido avançar com uma troca,
+sugere considerar o monte; isso não compara o valor esperado das opções.
+Depois de registrar a carta comprada, sugere um descarte, que pode ser
+a própria carta comprada. Não calcula probabilidades.
 
 O catálogo contém 1.693 mãos de 250 pontos ou mais, geradas a partir de
 233 mãos únicas da lista pública de abcbuck, acrescentando ou substituindo
@@ -13,14 +15,29 @@ possível recuperação do Necromante. Nem todas as mãos possíveis foram
 exploradas; as pontuações dependem do motor de pontuação deste projeto.
 Fonte: https://github.com/abcbuck/fantasy-realms-calculator/blob/main/results_en.txt
 
+Quando os naipes da expansão estão ativos, usa um catálogo diferente,
+gerado de forma limitada a partir das mãos do jogo base e incluindo
+substituições e adições de cartas da expansão. Há catálogos adicionais
+para o item Portal, que aumenta a mão. Gere-os novamente com:
+
+  node js\generate-advisor-expansion-catalog.js
+
+Esses catálogos não representam todas as combinações da expansão nem
+otimizam novamente todas as ações especiais. Suas pontuações são
+recalculadas com o número de jogadores, itens e cartas atualmente na mesa,
+excluindo da mesa as cartas que compõem a mão hipotética. O descarte final
+pode ser diferente, portanto a pontuação é uma estimativa, não uma garantia.
+O uso de habilidades especiais dos itens não é recomendado pelo algoritmo.
+
 A classificação é uma heurística: conta as cartas presentes na mão e na
 mesa, penaliza cartas conhecidas com adversários e cartas de localização
 desconhecida, e valoriza a pontuação final. Conforme a mesa se aproxima
 de dez cartas, aumenta a penalidade pelas cartas que ainda não estão
 acessíveis. Ela não modela probabilidades, estratégia adversária nem a
 quantidade real de turnos restantes.
-Há uma penalidade adicional para mãos de oito cartas, pois uma delas depende
-da recuperação no fim do jogo e não pode ficar na mão durante a partida.
+Há uma penalidade adicional para objetivos com uma carta extra obtida ao
+fim do jogo. A recuperação do Necromante e as cartas extras do Gênio e
+do Duende recebem um aviso; o Portal altera o limite durante a partida.
 
 Para sugerir uma troca, a V2 pega da mesa uma carta do objetivo e descarta
 uma carta que não faça parte dele. Prefere pegar a carta presente em mais
@@ -29,18 +46,23 @@ Em caso de empate, prefere a maior pontuação imediata, usando as ações atuai
 que continuem válidas; se ainda empatar, usa o identificador da carta.
 A sugestão pode reduzir a pontuação. Se não houver troca que
 avance o objetivo sem perder uma de suas cartas, nenhuma troca é sugerida.
-Não há sugestões após a décima carta na mesa nem com uma mão de oito cartas.
+Não há sugestões após a décima carta na mesa nem com uma mão incompleta ou
+com uma carta recuperada pelo Necromante após o fim do jogo.
 Ao aplicar, ações ainda válidas são preservadas; ações da mão final exibida
 como objetivo não são aplicadas automaticamente.
 
+Para uma carta comprada, o descarte é escolhido pela quantidade de objetivos
+exibidos que usam cada carta; em caso de empate, pela pontuação imediata.
+Não são sugeridos descartes que deixem uma mão inválida.
+
 Mãos que compartilham todas, ou todas menos uma, das cartas da mão menor
 são exibidas como alternativas relacionadas. Isso é apenas uma aproximação,
-inclusive para mãos de oito cartas. A oitava
-carta exige a recuperação de uma carta elegível pelo Necromante no fim da
-partida; sua disponibilidade futura não é garantida. Cartas desconhecidas
+inclusive para mãos com cartas extras. A recuperação pelo Necromante exige
+uma carta elegível no descarte ao fim da partida; sua disponibilidade
+futura não é garantida. Cartas desconhecidas
 podem estar tanto no monte quanto com adversários.
 
-O catálogo considera as duas Fênix e não inclui expansões. As cartas
-conhecidas dos adversários são mantidas enquanto a página está aberta e
-apagadas ao reiniciar a mão; ao reabrir o painel, cartas agora presentes na
-mão ou mesa deixam de constar como cartas dos adversários.
+Os catálogos consideram as duas Fênix. As cartas conhecidas dos adversários
+são mantidas enquanto a página está aberta e apagadas ao reiniciar a mão;
+ao reabrir o painel, cartas agora presentes na mão ou mesa deixam de constar
+como cartas dos adversários.

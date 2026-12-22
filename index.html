@@ -34,6 +34,7 @@
   <script src="js/hand.js"></script>
   <script src="js/advisor.js"></script>
   <script src="js/advisor-v2-catalog.js"></script>
+  <script src="js/advisor-expansion-catalog.js"></script>
   <script src="js/advisor-v2.js"></script>
   <script src="js/app.js"></script>
 </head>
@@ -177,23 +178,8 @@
           <button id="advisor-open" type="button" class="btn btn-sm btn-primary" onclick="openAdvisor()"></button>
         </div>
         <div id="advisor" style="display: none;" aria-live="polite">
-          <div class="custom-control custom-switch">
-            <input type="checkbox" class="custom-control-input" id="advisor-v2">
-            <label id="advisor-v2-label" class="custom-control-label" for="advisor-v2"></label>
-          </div>
-          <div id="advisor-v1">
-            <p id="advisor-instructions"></p>
-            <div id="advisor-table"></div>
-            <div id="advisor-buttons">
-              <button id="advisor-analyze" type="button" class="btn btn-sm btn-primary" onclick="analyzeTable()"></button>
-              <button id="advisor-draw" type="button" class="btn btn-sm btn-secondary" onclick="selectDrawnCard()"></button>
-              <button id="advisor-edit" type="button" class="btn btn-sm btn-secondary" onclick="selectTableCards()" style="display: none;"></button>
-            </div>
-            <div id="advisor-result"></div>
-          </div>
-          <div id="advisor-v2-panel" style="display: none;">
+          <div id="advisor-v2-panel">
             <p id="advisor-v2-intro"></p>
-            <div id="advisor-v2-unsupported" class="alert alert-warning" style="display: none;"></div>
             <div id="advisor-v2-content">
               <p id="advisor-v2-instructions"></p>
               <div class="btn-group btn-group-sm" role="group">
@@ -202,7 +188,10 @@
               </div>
               <div id="advisor-v2-table"></div>
               <div id="advisor-v2-opponents"></div>
+              <button id="advisor-draw" type="button" class="btn btn-sm btn-secondary" onclick="selectDrawnCard()"></button>
+              <button id="advisor-edit" type="button" class="btn btn-sm btn-secondary" onclick="selectTableCards()" style="display: none;"></button>
               <div id="advisor-v2-error" role="alert"></div>
+              <div id="advisor-result"></div>
               <div id="advisor-v2-results"></div>
             </div>
           </div>

@@ -1,5 +1,5 @@
 CACHE MANIFEST
-# recommendation v2 exchanges
+# recommendation goals and expansions
 
 /
 index.html
@@ -19,6 +19,7 @@ js/discard.js
 js/hand.js
 js/advisor.js
 js/advisor-v2-catalog.js
+js/advisor-expansion-catalog.js
 js/advisor-v2.js
 js/advisor-worker.js
 js/bootstrap.bundle.min.js

@@ -343,13 +343,67 @@ span.cursed-item {
 }
 
 .advisor-v2-group {
-  border-top: 1px solid #b5aa8b;
-  margin-top: 0.75rem;
-  padding-top: 0.5rem;
+  border: 2px solid #8a7958;
+  border-radius: 0.5rem;
+  background: #f9f6e8;
+  margin: 1rem 0;
+  padding: 0.75rem;
+}
+
+.advisor-v2-group h5 {
+  border-bottom: 1px solid #b5aa8b;
+  padding-bottom: 0.4rem;
 }
 
 .advisor-v2-objective {
-  margin-bottom: 0.75rem;
+  margin: 0.6rem 0;
+}
+
+.advisor-v2-objective + .advisor-v2-objective {
+  border-top: 1px dashed #b5aa8b;
+  padding-top: 0.65rem;
+}
+
+.advisor-v2-cards {
+  margin: 0.25rem 0;
+}
+
+.advisor-v2-card-label {
+  font-weight: bold;
+}
+
+.advisor-v2-card {
+  display: inline-block;
+  margin: 0.1rem 0.2rem 0.1rem 0;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid #8a7958;
+  border-radius: 0.25rem;
+  background: #fff;
+}
+
+.advisor-v2-card-held {
+  background: #d3ead5;
+  border-color: #42774b;
+}
+
+.advisor-v2-card-table {
+  background: #fff0c1;
+  border-color: #927219;
+}
+
+.advisor-v2-card-drawn {
+  background: #d7e9f8;
+  border-color: #46749b;
+}
+
+.advisor-v2-card-opponents {
+  background: #f8d9d4;
+  border-color: #9c4a3e;
+}
+
+.advisor-v2-card-unknown {
+  background: #e7e8eb;
+  border-color: #6b6d74;
 }
 
 #advisor-v2-error {
