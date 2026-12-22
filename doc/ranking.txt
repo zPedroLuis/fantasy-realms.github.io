@@ -1,0 +1,29 @@
+Busca de pontuações do jogo base
+================================
+
+Requer Node.js. Na raiz do projeto, execute:
+
+  node rank-scores.js --checkpoint C:\caminho\para\ranking.json
+
+O arquivo guarda as dez maiores pontuações distintas encontradas, as cartas,
+as ações (no código da mão), o progresso e, para mãos de oito cartas, a carta
+recuperada pelo Necromante. Copie o valor "code" para o parâmetro "hand" de
+index.html para examinar a mão na calculadora.
+
+O processo pode demorar muito. Para parar com segurança use Ctrl+C; execute
+o mesmo comando para continuar. O progresso também é salvo periodicamente.
+O estado é "parcial" até todas as combinações e ações serem avaliadas. Para
+uma execução curta de teste, acrescente --max-hands 1000; esse limite conta
+combinações percorridas, inclusive as inelegíveis para o Necromante.
+
+A busca considera as 56 cartas cadastradas no jogo base, incluindo as duas
+Fênix, todas as mãos de sete cartas e as mãos de oito cartas com Necromante
+e uma carta elegível para recuperação. Para cada mão avalia as variações de
+ações do recomendador; pontuações diferentes da mesma mão podem aparecer.
+O resultado depende das regras implementadas no motor e não comprova, por si
+só, que elas correspondem às regras oficiais. O arquivo não pode ser retomado
+se o código da busca ou do motor mudar; use outro checkpoint nesses casos.
+
+Para executar os testes da busca:
+
+  node --test js\rank-scores.test.js

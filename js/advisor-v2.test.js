@@ -1,0 +1,143 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+const { advisorV2Rank, advisorV2Recommend } = require('./advisor-v2.js');
+
+const low = [260, 'a,b,c,d,e,f,x+', null];
+const high = [300, 'a,b,c,d,e,f,y+', null];
+
+test('prefers the stronger related hand until its missing card is known with an opponent', () => {
+  const input = { hand: ['a', 'b', 'c', 'd'], table: [], opponents: [] };
+  let groups = advisorV2Rank([low, high], input);
+  assert.equal(groups[0].primary.score, 300);
+  assert.equal(groups[0].alternative.score, 260);
+  groups = advisorV2Rank([low, high], { ...input, opponents: ['y'] });
+  assert.equal(groups[0].primary.score, 260);
+  assert.equal(groups[0].alternative.score, 300);
+  assert.deepEqual(groups[0].alternative.opponents, ['y']);
+});
+
+test('classifies card locations without double counting and favors table availability', () => {
+  const groups = advisorV2Rank([low, high], {
+    hand: ['a', 'b', 'c', 'd'],
+    table: ['x'],
+    opponents: ['y']
+  });
+  assert.equal(groups[0].primary.score, 260);
+  assert.deepEqual(groups[0].primary.held, ['a', 'b', 'c', 'd']);
+  assert.deepEqual(groups[0].primary.table, ['x']);
+  assert.deepEqual(groups[0].primary.unknown, ['e', 'f']);
+  assert.deepEqual(groups[0].primary.opponents, []);
+});
+
+test('favors closer objectives as the end of the game approaches', () => {
+  const close = [250, 'a,b,c,d,e,f,g+', null];
+  const distant = [380, 'a,b,c,e,f,g,h+', null];
+  const input = { hand: ['a', 'b', 'c', 'd'], opponents: [] };
+  assert.equal(advisorV2Rank([close, distant], {
+    ...input, table: ['1', '2', '3', '4', '5', '6']
+  })[0].primary.score, 380);
+  assert.equal(advisorV2Rank([close, distant], {
+    ...input, table: ['1', '2', '3', '4', '5', '6', '7', '8', '9']
+  })[0].primary.score, 250);
+});
+
+test('accounts for the extra recovery condition on eight-card hands', () => {
+  const seven = [260, 'a,b,c,d,e,f,g+', null];
+  const eight = [265, 'a,b,c,d,e,f,g,h+', 'h'];
+  const groups = advisorV2Rank([seven, eight], {
+    hand: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], table: ['h'], opponents: []
+  });
+  assert.equal(groups[0].primary.score, 260);
+  assert.equal(groups[0].alternative.recovery, 'h');
+});
+
+test('does not repeat an alternative across related groups', () => {
+  const catalog = [
+    [300, 'a,b,c,d,e,f,g+', null],
+    [290, 'a,b,c,d,e,f,h+', null],
+    [280, 'a,b,c,d,e,h,i+', null]
+  ];
+  const groups = advisorV2Rank(catalog, { hand: [], table: [], opponents: [] });
+  assert.equal(groups.length, 2);
+  assert.equal(groups[0].alternative.score, 290);
+  assert.equal(groups[1].alternative, null);
+});
+
+test('does not present a higher ranked hand as an alternative to a weaker path', () => {
+  const catalog = [
+    [300, 'a,b,c,d,e,f,g+', null],
+    [290, 'a,b,c,d,e,f,h+', null],
+    [280, 'a,b,c,d,e,h,i+', null]
+  ];
+  const groups = advisorV2Rank(catalog, { hand: [], table: [], opponents: [] });
+  assert.ok(groups.every(group => !group.alternative || group.primary.rank >= group.alternative.rank));
+});
+
+test('suggests a table card and keeps cards used by other visible objectives', () => {
+  const target = { cards: ['a', 'b', 'c', 'd', 'e', 'x', 'y'] };
+  const other = { cards: ['a', 'b', 'c', 'f', 'y'] };
+  const third = { cards: ['f', 'y'] };
+  const input = {
+    hand: ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+    table: ['x', 'y'],
+    scoreExchange: () => 0
+  };
+  assert.deepEqual(advisorV2Recommend(target, [target, other, third], input),
+    { incoming: 'y', outgoing: 'g', score: 0 });
+});
+
+test('breaks equally useful exchange ties by the immediate resulting score', () => {
+  const target = { cards: ['a', 'b', 'c', 'd', 'e', 'x', 'y'] };
+  const input = {
+    hand: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], table: ['x'],
+    scoreExchange: (incoming, outgoing) => outgoing === 'g' ? 200 : 100
+  };
+  assert.deepEqual(advisorV2Recommend(target, [target], input),
+    { incoming: 'x', outgoing: 'g', score: 200 });
+});
+
+test('does not suggest a trade that loses a card from the selected objective', () => {
+  const target = { cards: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'x'] };
+  assert.equal(advisorV2Recommend(target, [target], {
+    hand: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], table: ['x']
+  }), null);
+});
+
+test('does not suggest a trade without a target card on the table or after the game ends', () => {
+  const target = { cards: ['a', 'b', 'c', 'd', 'e', 'f', 'x'] };
+  const hand = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  assert.equal(advisorV2Recommend(target, [target], { hand, table: ['z'] }), null);
+  assert.equal(advisorV2Recommend(target, [target], {
+    hand, table: ['x', '1', '2', '3', '4', '5', '6', '7', '8', '9']
+  }), null);
+  assert.equal(advisorV2Recommend(target, [target], {
+    hand: [...hand, 'h'], table: ['x']
+  }), null);
+});
+
+test('evaluates catalog entries as valid complete hands with their saved actions', () => {
+  const context = vm.createContext({ cursedHoardSuits: false });
+  for (const file of ['deck.js', 'discard.js', 'hand.js', 'advisor.js', 'advisor-v2-catalog.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, file), 'utf8'), context, { filename: file });
+  }
+  const issues = vm.runInContext(`advisorV2Catalog.flatMap(function (entry) {
+    const candidate = new Hand();
+    candidate.loadFromString(entry[1]);
+    const ids = entry[1].split('+')[0].split(',');
+    const recovery = entry[2];
+    if (entry[0] < 250 || candidate.size() !== ids.length || !advisorValidHand(candidate) ||
+        (ids.length === 8) !== Boolean(recovery) ||
+        candidate.score(new Discard()) !== entry[0] ||
+        (recovery && (!ids.includes(recovery) || !candidate.containsId(NECROMANCER, true) ||
+          !base[NECROMANCER].relatedSuits.includes(base[recovery].suit)))) {
+      return [entry[1]];
+    }
+    return [];
+  })`, context);
+  assert.equal(issues.length, 0, JSON.stringify(issues));
+});
